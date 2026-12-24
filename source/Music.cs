@@ -11,7 +11,11 @@ static class Music {
     static double level;
     static int sent=-1;
 
-    static int Run(string command){return Send(command,IntPtr.Zero,0,IntPtr.Zero);}
+    static int Run(string command){
+        try{return Send(command,IntPtr.Zero,0,IntPtr.Zero);}
+        catch(DllNotFoundException){return 1;}
+        catch(EntryPointNotFoundException){return 1;}
+    }
     // The first name that has a file wins.
     static string Find(string[] names){
         foreach(var name in names)foreach(var type in new[]{".mp3",".wav"}){

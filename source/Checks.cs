@@ -17,6 +17,7 @@ static class Checks {
             TestBattle();
             TestEscape();
             FieldChecks.Run();
+            MenuChecks.Run();
             ControllerChecks.Run(Preview);
             Move(w,85,-1,0);
             Assert(w.hero.X<540,"movement");
