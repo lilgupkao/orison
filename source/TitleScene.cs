@@ -5,15 +5,15 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 
-// Title atmosphere. The city, fog, shafts and warm pulse stay on a 320x180
-// pixel grid. Ash is drawn later from pre-blurred sprites at window size.
 sealed class TitleScene : IDisposable {
     public const int W=320,H=180;
     public readonly int[] Frame=new int[W*H];
-    readonly int[] bg=new int[W*H];
+    readonly int[][] layers=new int[7][];
+    readonly int[] shift=new int[7];
+    readonly byte[] solid=new byte[W*H];
+    readonly byte[] layerAt=new byte[W*H];
     readonly byte[] sky=new byte[W*H];
     readonly byte[] warm=new byte[W*H];
-    readonly byte[] shaft=new byte[W*H];
     readonly Flake[] flakes=new Flake[86];
     readonly Bitmap image;
     readonly GCHandle hold;
@@ -21,8 +21,9 @@ sealed class TitleScene : IDisposable {
     readonly Bitmap[] sprites=new Bitmap[3*4*3];
     double time;
     int quietX0,quietY0,quietX1,quietY1;
-    public const int SkyX=248,SkyY=28;
-    public const int WarmX=211,WarmY=132;
+    public const int SkyX=208,SkyY=34;
+    public const int WarmX=136,WarmY=115;
+    static readonly string[] LayerFiles={"sky.png","far.png","mid.png","giant.png","bridge.png","near.png","fore.png"};
     struct Flake {
         public float X,Y,Speed,Drift,Phase,Spin;
         public int Depth,Shape;
@@ -30,7 +31,7 @@ sealed class TitleScene : IDisposable {
     public TitleScene(){
         hold=GCHandle.Alloc(Frame,GCHandleType.Pinned);
         image=new Bitmap(W,H,W*4,PixelFormat.Format32bppRgb,hold.AddrOfPinnedObject());
-        LoadBackground();
+        LoadLayers();
         BuildLight();
         BuildSprites();
         for(int i=0;i<flakes.Length;i++)Spawn(i,true);
@@ -66,22 +67,26 @@ sealed class TitleScene : IDisposable {
         f.Y=anywhere?rng.Next(H):-rng.Next(16);
         flakes[i]=f;
     }
-    void LoadBackground(){
-        string path="art/title/dead-city.png";
-        if(!File.Exists(path)){
-            for(int i=0;i<bg.Length;i++)bg[i]=unchecked((int)0xFF101418);
-            return;
-        }
-        try{
-            using(var ms=new MemoryStream(File.ReadAllBytes(path)))
-            using(var src=new Bitmap(ms)){
-                for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-                    Color c=src.GetPixel(Math.Min(src.Width-1,x),Math.Min(src.Height-1,y));
-                    bg[y*W+x]=unchecked((int)0xFF000000)|(c.R<<16)|(c.G<<8)|c.B;
-                }
+    void LoadLayers(){
+        for(int n=0;n<layers.Length;n++){
+            layers[n]=new int[W*H];
+            string path=Path.Combine("art","title",LayerFiles[n]);
+            if(!File.Exists(path)){
+                if(n==0)for(int i=0;i<W*H;i++)layers[n][i]=unchecked((int)0xFF080A0E);
+                continue;
             }
-        }catch(Exception){
-            for(int i=0;i<bg.Length;i++)bg[i]=unchecked((int)0xFF101418);
+            try{
+                using(var ms=new MemoryStream(File.ReadAllBytes(path)))
+                using(var src=new Bitmap(ms)){
+                    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+                        Color c=src.GetPixel(Math.Min(src.Width-1,x),Math.Min(src.Height-1,y));
+                        if(n>0&&c.A<16)layers[n][y*W+x]=0;
+                        else layers[n][y*W+x]=unchecked((int)0xFF000000)|(c.R<<16)|(c.G<<8)|c.B;
+                    }
+                }
+            }catch(Exception){
+                if(n==0)for(int i=0;i<W*H;i++)layers[n][i]=unchecked((int)0xFF080A0E);
+            }
         }
     }
     void BuildLight(){
@@ -89,59 +94,109 @@ sealed class TitleScene : IDisposable {
             int i=y*W+x;
             int dx=x-SkyX,dy=y-SkyY;
             int dist=(int)Math.Sqrt(dx*dx+dy*dy);
-            int s=Math.Max(0,220-dist*2);
-            sky[i]=(byte)(s<40?0:s<90?48:s<140?96:s<180?160:220);
+            sky[i]=(byte)(dist<4?255:dist<8?210:dist<14?150:dist<22?90:dist<32?40:0);
             int wx=x-WarmX,wy=y-WarmY;
             int wd=wx*wx+wy*wy;
-            warm[i]=(byte)(wd<10?220:wd<28?140:wd<64?70:wd<120?28:0);
-            // A few stepped shafts falling from the cloud break, not a full-screen hatch.
-            int along=(x-SkyX)+(y-SkyY);
-            int across=(x-SkyX)-(y-SkyY);
-            int band=((across%54)+54)%54;
-            shaft[i]=(byte)(band<8&&along>8&&y>SkyY-2&&x>150?1:0);
+            warm[i]=(byte)(wd<4?255:wd<12?190:wd<28?110:wd<56?50:wd<90?18:0);
         }
     }
     public void Compose(){
-        int fogShift=((int)(time*3))%W;
-        int breath=((int)(time*0.7))%3;
-        int drift=((int)(time*0.35))%6;
-        int pulse=((int)(time*1.6))%4;
-        int warmBoost=pulse==0?18:pulse==2?-10:0;
+        shift[1]=Pulse(0.11,1);
+        shift[2]=Pulse(0.07,1);
+        shift[5]=Pulse(0.05,1);
+        shift[6]=Pulse(0.035,2);
+        for(int i=0;i<W*H;i++){Frame[i]=layers[0][i];solid[i]=0;layerAt[i]=0;}
+        for(int n=1;n<layers.Length;n++)Blit(layers[n],shift[n],n);
+        int flicker=((int)(time*7))%5;
+        int warmAdd=flicker==0?22:flicker==2?-8:flicker==4?10:0;
+        int breath=((int)(time*0.8))%3;
         for(int y=0;y<H;y++){
             int row=y*W;
             for(int x=0;x<W;x++){
                 int i=row+x;
-                int c=bg[i];
-                int fog=FogAt(x,y,fogShift);
-                if(fog>0)c=StepToward(c,unchecked((int)0xFF8A9098),fog);
-                int sx=(x+drift)%W;
-                if(shaft[y*W+sx]!=0&&sky[i]>40){
-                    int lift=breath==0?16:breath==1?28:12;
-                    c=Lift(c,lift,lift,lift+4);
+                int c=Frame[i];
+                if(solid[i]==0){
+                    int glow=sky[i];
+                    if(glow>0){
+                        int lift=glow/7+(breath==0?6:0);
+                        c=Lift(c,lift,lift,lift+4);
+                    }
+                    if(OpenShaft(x,y)){
+                        int dist=Math.Abs(x-SkyX)+Math.Abs(y-SkyY);
+                        int shaft=Math.Max(0,18-dist/6);
+                        if(shaft>0)c=Lift(c,shaft,shaft,shaft+2);
+                    }
+                }else if(FacesLight(x,y)&&(layerAt[i]==3||layerAt[i]==1||layerAt[i]==2)){
+                    int lift=layerAt[i]==3?34:16;
+                    c=Lift(c,lift,lift+2,lift+4);
                 }
                 int wv=warm[i];
                 if(wv>0){
-                    int add=wv/8+warmBoost;
-                    if(add>0)c=Lift(c,add,add/2,add/5);
+                    int add=wv/6+warmAdd;
+                    if(add>0)c=Lift(c,add,add*2/3,add/4);
                 }
+                c=Vignette(c,x,y);
                 Frame[i]=c;
             }
         }
-        DrawWarmCore(pulse);
+        int core=flicker==0?36:18;
+        for(int y=WarmY-1;y<=WarmY+1;y++)for(int x=WarmX-1;x<=WarmX+1;x++){
+            if((uint)x>=(uint)W||(uint)y>=(uint)H)continue;
+            Frame[y*W+x]=Lift(Frame[y*W+x],core,core*2/3,core/3);
+        }
     }
-    int FogAt(int x,int y,int shift){
-        if(y<36||y>150)return 0;
-        int band=(y/7+((x+shift)/18))&3;
-        if(band==0)return y>90?10:6;
-        if(band==2&&y>70)return 8;
+    int Pulse(double rate,int amp){
+        double s=Math.Sin(time*rate);
+        if(s>0.45)return amp;
+        if(s<-0.45)return -amp;
         return 0;
     }
-    void DrawWarmCore(int pulse){
-        int lift=pulse==0?28:pulse==1?12:pulse==2?4:16;
-        for(int y=WarmY-1;y<=WarmY+1;y++)for(int x=WarmX-1;x<=WarmX+2;x++){
-            if((uint)x>=(uint)W||(uint)y>=(uint)H)continue;
-            Frame[y*W+x]=Lift(Frame[y*W+x],lift,lift/2,lift/6);
+    void Blit(int[] layer,int dx,int id){
+        for(int y=0;y<H;y++){
+            int row=y*W;
+            for(int x=0;x<W;x++){
+                int sx=x-dx;
+                if(sx<0)sx=0;else if(sx>=W)sx=W-1;
+                int c=layer[row+sx];
+                if(c==0)continue;
+                Frame[row+x]=c;
+                solid[row+x]=1;
+                layerAt[row+x]=(byte)id;
+            }
         }
+    }
+    bool FacesLight(int x,int y){
+        int stepX=SkyX==x?0:(SkyX>x?1:-1);
+        int stepY=SkyY==y?0:(SkyY>y?1:-1);
+        int nx=x+stepX,ny=y+stepY;
+        if((uint)nx>=(uint)W||(uint)ny>=(uint)H)return false;
+        return solid[ny*W+nx]==0;
+    }
+    bool OpenShaft(int x,int y){
+        if(y<=SkyY)return false;
+        int dx=x-SkyX,dy=y-SkyY;
+        if(dx*dx*3>dy*dy)return false;
+        int steps=Math.Max(Math.Abs(dx),dy);
+        if(steps<8||steps>70)return false;
+        for(int s=4;s<steps;s+=2){
+            int px=SkyX+dx*s/steps;
+            int py=SkyY+dy*s/steps;
+            if((uint)px<(uint)W&&(uint)py<(uint)H&&solid[py*W+px]!=0)return false;
+        }
+        int edge=Math.Min(steps-8,70-steps);
+        return edge>4;
+    }
+    static int Vignette(int c,int x,int y){
+        int left=x<90?(90-x)/3:0;
+        int edge=0;
+        if(x<10)edge=10-x;else if(x>W-11)edge=x-(W-11);
+        if(y<8)edge=Math.Max(edge,8-y);else if(y>H-9)edge=Math.Max(edge,y-(H-9));
+        int dark=left+edge*2;
+        if(dark<=0)return c;
+        int r=Math.Max(0,((c>>16)&255)-dark);
+        int g=Math.Max(0,((c>>8)&255)-dark);
+        int b=Math.Max(0,(c&255)-dark);
+        return unchecked((int)0xFF000000)|(r<<16)|(g<<8)|b;
     }
     void BuildSprites(){
         for(int depth=0;depth<3;depth++)
@@ -153,7 +208,7 @@ sealed class TitleScene : IDisposable {
         int core=depth==0?7:depth==1?11:18;
         int blur=depth==0?2:depth==1?2:4;
         int pad=blur+3;
-        int w=core+pad*2,h=core+pad*2+ (depth==2?5:3);
+        int w=core+pad*2,h=core+pad*2+(depth==2?5:3);
         var raw=new int[w*h];
         var local=new Random(40+depth*9+shape*3+light);
         int cx=w/2,cy=pad+core/2;
@@ -171,7 +226,6 @@ sealed class TitleScene : IDisposable {
                 }
             }
         }
-        // Slight motion smear downward, the direction the ash falls.
         var smeared=new int[w*h];
         int smear=depth==2?4:2;
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
@@ -190,11 +244,10 @@ sealed class TitleScene : IDisposable {
             if(a<=0){bmp.SetPixel(x,y,Color.FromArgb(0,0,0,0));continue;}
             int r=8,g=9,b=11;
             if(light==1){
-                // Cold edge, stronger toward the upper right of the sprite.
-                int edge=(x*2+ (h-y))/3;
-                r=Math.Min(255,8+edge);g=Math.Min(255,10+edge);b=Math.Min(255,14+edge+4);
+                int edge=(x*2+(h-y))/3;
+                r=Math.Min(255,18+edge);g=Math.Min(255,22+edge);b=Math.Min(255,28+edge+8);
             }else if(light==2){
-                r=Math.Min(255,28+a/8);g=Math.Min(255,16+a/14);b=12;
+                r=Math.Min(255,48+a/6);g=Math.Min(255,26+a/10);b=14;
             }
             bmp.SetPixel(x,y,Color.FromArgb(Math.Min(255,a),r,g,b));
         }
@@ -220,12 +273,6 @@ sealed class TitleScene : IDisposable {
             dst[y*w+x]=sum/Math.Max(1,n);
         }
         return dst;
-    }
-    static int StepToward(int c,int target,int amount){
-        int r=(c>>16)&255,g=(c>>8)&255,b=c&255;
-        int tr=(target>>16)&255,tg=(target>>8)&255,tb=target&255;
-        r+=(tr-r)*amount/255;g+=(tg-g)*amount/255;b+=(tb-b)*amount/255;
-        return unchecked((int)0xFF000000)|(r<<16)|(g<<8)|b;
     }
     static int Lift(int c,int dr,int dg,int db){
         int r=Math.Min(255,((c>>16)&255)+dr);
@@ -254,16 +301,13 @@ sealed class TitleScene : IDisposable {
     void DrawAsh(Graphics g,int winW,int winH,int ox,int oy,int scale){
         g.InterpolationMode=InterpolationMode.HighQualityBilinear;
         g.PixelOffsetMode=PixelOffsetMode.HighQuality;
-        int drift=((int)(time*0.35))%6;
-        int breath=((int)(time*0.7))%3;
         for(int i=0;i<flakes.Length;i++){
             Flake f=flakes[i];
             int gx=(int)f.X,gy=(int)f.Y;
             if(gx>=quietX0&&gx<=quietX1&&gy>=quietY0&&gy<=quietY1)continue;
             int light=0;
             if((uint)gx<(uint)W&&(uint)gy<(uint)H){
-                int sx=(gx+drift)%W;
-                if(shaft[gy*W+sx]!=0&&sky[gy*W+gx]>40&&breath!=2)light=1;
+                if(sky[gy*W+gx]>40||OpenShaft(gx,gy))light=1;
                 else if(warm[gy*W+gx]>40)light=2;
             }
             int turn=((int)(f.Spin*1.2)+f.Shape)&3;

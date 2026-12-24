@@ -3,7 +3,8 @@
 Open game.exe on 64-bit Windows. Keep the art, audio and fonts folders beside it.
 If using the zip, extract the whole folder first.
 
-The game opens on the title screen. The city background is pixel art.
+The game opens on the title screen. The city background is layered pixel art.
+Keep art/title beside the executable.
 The title and menus use the bundled Cormorant Garamond font. New Game
 writes one of four story slots, plays the opening, then starts the story
 game. Continue loads a used slot. Demo is the original Stillmere journey.

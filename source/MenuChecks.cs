@@ -106,7 +106,7 @@ static class MenuChecks {
             title.DisposeScene();
             string font="fonts/CormorantGaramond-Regular.ttf";
             Assert(File.Exists(font)&&File.Exists("fonts/OFL.txt"),"bundled font and licence");
-            Assert(File.Exists("art/title/dead-city.png"),"pixel city background");
+            Assert(File.Exists("art/title/sky.png")&&File.Exists("art/title/giant.png")&&File.Exists("art/title/fore.png"),"layered pixel city");
             File.WriteAllText("checks/menu.txt","Passed. Slots, damaged files, settings and demo save safety.");
         }finally{
             Restore("stillmere.sav",demo);
