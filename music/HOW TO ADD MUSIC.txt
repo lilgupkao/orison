@@ -1,0 +1,9 @@
+Put your music files here (.mp3 or .wav), with these names:
+
+explore     - walking around the map
+combat      - fights
+
+Optional:
+boss        - guardian, captain and Goliath fights
+ochre       - Ochre Divide
+underworks  - Underworks

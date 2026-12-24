@@ -1,0 +1,9 @@
+.vs/
+__pycache__/
+*.pyc
+/game.exe
+/game-error.txt
+/explored.dat
+/settings.txt
+*.sav
+uploads/
