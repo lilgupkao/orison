@@ -20,39 +20,35 @@ static class Sound {
     }
     public static void Play(string name){
         if(!Active)return;
-        PlaySound(IntPtr.Zero,IntPtr.Zero,0);
-        if(pinned.IsAllocated)pinned.Free();
-        if(Volume==0||!File.Exists("audio/"+name+".wav"))return;
         try{
+            PlaySound(IntPtr.Zero,IntPtr.Zero,0);
+            if(pinned.IsAllocated)pinned.Free();
+            if(Volume==0||!File.Exists("audio/"+name+".wav"))return;
             pinned=GCHandle.Alloc(Samples(name),GCHandleType.Pinned);
             PlaySound(pinned.AddrOfPinnedObject(),IntPtr.Zero,7);
-        }catch(IOException){}
+        }catch(IOException){}catch(DllNotFoundException){}
     }
 }
 sealed partial class World {
     public readonly int[] Bag={0,0,0,0,0,0,2,2,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
     readonly string[] names={"Goldbell","Starwort","Fire poppy","Wild clover","Rush","Water lily","Potion","Jaw trap","Reed spear","Iron axe","Field coat","Iron vest","Robot core","Optical sensor","Hydraulic joint","Power cell","Memory chip","Armor plate","Fotia legs","Vesper laser","Rook pike","Oriel coil","Prism spear","Breaker axe","Copper wire","Sun quartz","Pure water","Kiln clay","Frost salt","Herd chip","Atlas gear","Choir lens","Zero heart","Storm staff"};
     public int Panel,Slot,Setting,Zoom=100;
+    public bool LeaveToTitle;
     public PadType Input;
     Thing cutting;
     public bool Cutting {get{return cutting!=null;}}
     double cutTime,petals;
     int flowerX,flowerY,flowerType;
     public void ReadOptions(){
-        try{
-            if(!File.Exists("settings.txt"))return;
-            var lines=File.ReadAllLines("settings.txt");
-            int v;
-            if(lines.Length>1&&int.TryParse(lines[0],out v))Sound.Volume=Math.Max(0,Math.Min(100,v));
-            if(lines.Length>1&&int.TryParse(lines[1],out v))Zoom=Math.Max(60,Math.Min(160,v));
-            if(lines.Length>2&&int.TryParse(lines[2],out v))Music.Volume=Math.Max(0,Math.Min(100,v));
-        }catch(IOException){}catch(UnauthorizedAccessException){}
+        Options.Load();
+        Zoom=Options.Zoom;
     }
     public void Adjust(int amount){
         if(Setting==0)Sound.Volume=Math.Max(0,Math.Min(100,Sound.Volume+amount*10));
         else if(Setting==2)Music.Volume=Math.Max(0,Math.Min(100,Music.Volume+amount*10));
-        else Zoom=Math.Max(60,Math.Min(160,Zoom+amount*20));
-        if(Sound.Active)try{File.WriteAllLines("settings.txt",new[]{Sound.Volume.ToString(),Zoom.ToString(),Music.Volume.ToString()});}catch(IOException){}catch(UnauthorizedAccessException){}
+        else if(Setting==1)Zoom=Math.Max(60,Math.Min(160,Zoom+amount*20));
+        Options.Zoom=Zoom;
+        Options.Save();
         Sound.Play("open");
     }
     Thing Nearby(){
@@ -211,6 +207,7 @@ sealed partial class World {
             return;
         }
         if(k==Keys.I||k==Keys.Tab){Panel=Panel==1?0:1;hoverTab=-1;pointerAway=false;if(ItemAt(Slot)<0)Slot=0;Sound.Play("open");return;}
+        if(k==Keys.F10){LeaveToTitle=true;return;}
         if(k==Keys.O||k==Keys.F2){Panel=Panel==2?0:2;Sound.Play("open");return;}
         if(k==Keys.Escape||k==Keys.Back){Panel=Panel==0?2:0;return;}
         if(Panel==0){
@@ -225,8 +222,9 @@ sealed partial class World {
         int dx=k==Keys.A||k==Keys.Left?-1:k==Keys.D||k==Keys.Right?1:0;
         int dy=k==Keys.W||k==Keys.Up?-1:k==Keys.S||k==Keys.Down?1:0;
         if(Panel==2){
-            if(dy!=0)Setting=(Setting+(dy>0?1:2))%3;
-            if(dx!=0)Adjust(dx);
+            if(dy!=0)Setting=(Setting+(dy>0?1:3))%4;
+            if(dx!=0&&Setting<3)Adjust(dx);
+            if((k==Keys.Enter||k==Keys.Space)&&Setting==3){LeaveToTitle=true;return;}
             if(k==Keys.Enter||k==Keys.Space)Panel=0;
         }else{
             if(k==Keys.Q||k==Keys.E){SelectTab(tab+(k==Keys.Q?-1:1),false);return;}
@@ -263,11 +261,12 @@ sealed partial class World {
                 if(click)Use(SelectedItem);
             }else if(click)Panel=0;
         }else if(Panel==2&&click){
-            if(x>=99&&x<=222&&y>=47&&y<134){
-                Setting=y<78?0:y<107?1:2;
+            if(x>=99&&x<=222&&y>=44&&y<126){
+                Setting=y<70?0:y<96?1:2;
                 int value=(int)Math.Round(Math.Max(0,Math.Min(1,(x-106)/108))* (Setting==1?5:10));
                 Adjust(value-(Setting==0?Sound.Volume/10:Setting==2?Music.Volume/10:(Zoom-60)/20));
-            }else if(y>=140||x<90||x>230||x>190&&y<50)Panel=0;
+            }else if(y>=126&&y<142&&x>=99&&x<=222){Setting=3;LeaveToTitle=true;}
+            else if(y>=148||x<90||x>230||x>190&&y<50)Panel=0;
         }
     }
     void ItemIcon(Graphics g,float s,int id,float cx,float cy,float size,int opacity=255){
@@ -413,10 +412,10 @@ sealed partial class World {
                 }else if(Panel==3)Atlas(p);
                 else if(Panel==4)Dialogue(p,use);
                 else if(Panel==2){
-                    p.Badge(91,30,138,130,dark,4);p.Text("SETTINGS",104,42,7,white);
-                    p.Text(leave+"  ×",215,42,5,grey,2);
+                    p.Badge(91,24,138,148,dark,4);p.Text("SETTINGS",104,36,7,white);
+                    p.Text(leave+"  ×",215,36,5,grey,2);
                     for(int i=0;i<3;i++){
-                        int y=58+i*29;
+                        int y=52+i*26;
                         float v=i==1?(Zoom-60)/100f:(i==0?Sound.Volume:Music.Volume)/100f;
                         var col=Setting==i?white:grey;
                         if(i==Setting)p.Box(98,y-2,1.3f,6,white);
@@ -425,8 +424,10 @@ sealed partial class World {
                         p.Box(106,y+10,108,1.5f,Color.Gray);p.Box(106,y+10,v*108,1.5f,col);
                         p.Box(104+108*v,y+8,4,5.5f,col);
                     }
-                    p.Badge(105,144,110,12,white,1);
-                    p.Text((pad?use:"Enter")+"    /    Resume",160,150,5,Color.Black,1);
+                    if(Setting==3)p.Box(98,128,1.3f,6,white);
+                    p.Text("Title screen",105,131,5.6f,Setting==3?white:grey);
+                    p.Badge(105,148,110,12,white,1);
+                    p.Text((pad?use:"Enter")+"    /    Resume",160,154,5,Color.Black,1);
                 }
             }
         }

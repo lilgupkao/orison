@@ -1,11 +1,20 @@
 ﻿STILLMERE
 
-Open game.exe on 64-bit Windows. Keep the art and audio folders beside it.
+Open game.exe on 64-bit Windows. Keep the art, audio and fonts folders beside it.
 If using the zip, extract the whole folder first.
+
+The game opens on the title screen. The city background is layered pixel art.
+Keep art/title beside the executable.
+The title and menus use the bundled Cormorant Garamond font. New Game
+writes one of four story slots, plays the opening, then starts the story
+game. Continue loads a used slot. Demo is the original Stillmere journey.
+Settings holds volume, zoom and fullscreen. Quit closes the game.
 
 Walk with WASD or the arrow keys. Hold Shift to run.
 F11 toggles fullscreen. Alt+F4 closes the game.
-Head west to cross the stream or northeast to walk under the gate.
+In the Demo, F10 or Settings > Title screen returns to the title and
+keeps the camp save. Head west to cross the stream or northeast to walk
+under the gate.
 
 EXPLORING THE DISTRICTS
 
@@ -312,10 +321,14 @@ that. Trade cores for two spare parts per visit while she is present.
 Visit Journal for leads on five scenes. Interact with each on foot
 and finish both pages to recover a part and record the story.
 
-Fire > Save game stores a single checkpoint in stillmere.sav. The next
-launch resumes that checkpoint automatically. Save again before quitting
-to keep your latest progress. To start fresh, move stillmere.sav out
+Fire > Save game stores a single checkpoint in stillmere.sav. Choosing
+Demo on the title screen resumes that checkpoint if it exists, or starts
+a new trip. Returning to the title from the Demo also writes the camp
+save. Save again before quitting from the Demo if you want the latest
+progress kept the old way. To start a fresh Demo, move stillmere.sav out
 of the folder while the game is closed. Map exploration is separate.
+Story slots live in slot1.sav through slot4.sav and never replace the
+Demo save.
 
 THE FRONTIER
 
@@ -362,7 +375,8 @@ During exploration, Esc, O or F2 opens settings. Select game volume
 or world zoom with up/down and adjust with left/right, or drag the
 sliders. Enter resumes play. The mouse wheel and +/- also zoom.
 Zoom rounds to whole pixel scales and leaves the combat board alone.
-Volume and zoom are saved in settings.txt if the folder is writable.
+Volume, zoom and fullscreen are saved in settings.txt if the folder is
+writable. The title screen Settings page edits the same file.
 
 GAMEPAD AND JOYSTICK
 

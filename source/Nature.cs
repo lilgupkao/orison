@@ -8,7 +8,11 @@ static class Voices {
     [DllImport("winmm.dll",EntryPoint="mciSendStringW",CharSet=CharSet.Unicode)]
     static extern int Send(string command,IntPtr result,int length,IntPtr window);
     static readonly Dictionary<string,bool> loaded=new Dictionary<string,bool>();
-    internal static int Run(string command){return Send(command,IntPtr.Zero,0,IntPtr.Zero);}
+    internal static int Run(string command){
+        try{return Send(command,IntPtr.Zero,0,IntPtr.Zero);}
+        catch(DllNotFoundException){return 1;}
+        catch(EntryPointNotFoundException){return 1;}
+    }
     public static void Play(string name,double loudness){
         bool ok;
         if(!loaded.TryGetValue(name,out ok)){
