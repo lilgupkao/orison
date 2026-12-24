@@ -34,6 +34,12 @@ static class MenuChecks {
             Assert(!menu.ContinueOpen,"continue unavailable");
             menu.Cursor=1;menu.Confirm();
             Assert(menu.Page==MenuPage.Root&&!menu.LaunchStoryLoad,"continue stays shut");
+            for(int i=0;i<Slots.Count;i++)Assert(Slots.Write(i,10+i,i),"write slot "+(i+1));
+            for(int i=0;i<Slots.Count;i++){
+                var all=Slots.Read(i);
+                Assert(all.State==SlotState.Ready&&all.PlaySeconds==10+i&&all.Progress==i,"read slot "+(i+1));
+            }
+            WipeSlots();
             Assert(Slots.Write(1,125,4),"write slot 2");
             var ready=Slots.Read(1);
             Assert(ready.State==SlotState.Ready&&ready.PlaySeconds==125&&ready.Progress==4,"slot round trip");
@@ -45,6 +51,9 @@ static class MenuChecks {
             try{Slots.Load(2);}catch(InvalidDataException){threw=true;}
             Assert(threw,"damaged slot refused");
             menu=new TitleMenu();
+            menu.Cursor=4;menu.Confirm();
+            Assert(menu.Quit,"quit sets the close flag");
+            menu.Reset();
             menu.Cursor=0;menu.Confirm();
             Assert(menu.Page==MenuPage.NewSlots,"new game asks for a slot");
             menu.SlotCursor=1;menu.Confirm();
@@ -84,18 +93,20 @@ static class MenuChecks {
             Assert(Same(demoSaved,File.ReadAllBytes("stillmere.sav")),"slot write does not touch demo save");
             var resumed=World.ContinueTrip("stillmere.sav");
             Assert(resumed.TestNote=="Camp save restored","demo resume still works");
-            using(var px=new Pixels(320,180)){
-                WipeSlots();
-                var title=new TitleMenu();
-                title.Tick(1);
-                title.Draw(px);px.Save("checks/menu.png",3);
-                title.Cursor=0;title.Confirm();title.Draw(px);px.Save("checks/menu-slots-empty.png",3);
-                title.Back();
-                var play=new StoryGame();play.StartNew(0);play.FinishCutscene();play.Tick(2);play.Progress=3;play.Save();
-                play.StartNew(2);play.FinishCutscene();play.Save();
-                title.Cursor=1;title.Confirm();title.Draw(px);px.Save("checks/menu-slots-used.png",3);
-                title.Back();title.Cursor=3;title.Confirm();title.Draw(px);px.Save("checks/menu-settings.png",3);
-            }
+            WipeSlots();
+            var title=new TitleMenu();
+            title.Tick(1);
+            SaveMenu(title,"checks/menu.png");
+            title.Cursor=0;title.Confirm();SaveMenu(title,"checks/menu-slots-empty.png");
+            title.Back();
+            var play=new StoryGame();play.StartNew(0);play.FinishCutscene();play.Tick(2);play.Progress=3;play.Save();
+            play.StartNew(2);play.FinishCutscene();play.Save();
+            title.Cursor=1;title.Confirm();SaveMenu(title,"checks/menu-slots-used.png");
+            title.Back();title.Cursor=3;title.Confirm();SaveMenu(title,"checks/menu-settings.png");
+            title.DisposeScene();
+            string font="fonts/CormorantGaramond-Regular.ttf";
+            Assert(File.Exists(font)&&File.Exists("fonts/OFL.txt"),"bundled font and licence");
+            Assert(File.Exists("art/title/dead-city.png"),"pixel city background");
             File.WriteAllText("checks/menu.txt","Passed. Slots, damaged files, settings and demo save safety.");
         }finally{
             Restore("stillmere.sav",demo);
@@ -103,6 +114,13 @@ static class MenuChecks {
             Restore("settings.txt",settings);
             for(int i=0;i<Slots.Count;i++)Restore(Slots.PathFor(i),slots[i]);
             Options.Load();
+        }
+    }
+    static void SaveMenu(TitleMenu title,string path){
+        using(var im=new System.Drawing.Bitmap(1280,720))
+        using(var g=System.Drawing.Graphics.FromImage(im)){
+            title.Draw(g,1280,720);
+            im.Save(path,System.Drawing.Imaging.ImageFormat.Png);
         }
     }
     static bool Same(byte[] a,byte[] b){

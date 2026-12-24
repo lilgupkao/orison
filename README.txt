@@ -1,12 +1,13 @@
 ﻿STILLMERE
 
-Open game.exe on 64-bit Windows. Keep the art and audio folders beside it.
+Open game.exe on 64-bit Windows. Keep the art, audio and fonts folders beside it.
 If using the zip, extract the whole folder first.
 
-The game opens on the title screen. New Game writes one of four story
-slots, plays the opening, then starts the story game. Continue loads a
-used slot. Demo is the original Stillmere journey. Settings holds volume,
-zoom and fullscreen. Quit closes the game.
+The game opens on the title screen. The city background is pixel art.
+The title and menus use the bundled Cormorant Garamond font. New Game
+writes one of four story slots, plays the opening, then starts the story
+game. Continue loads a used slot. Demo is the original Stillmere journey.
+Settings holds volume, zoom and fullscreen. Quit closes the game.
 
 Walk with WASD or the arrow keys. Hold Shift to run.
 F11 toggles fullscreen. Alt+F4 closes the game.

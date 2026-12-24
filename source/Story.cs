@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Windows.Forms;
 
 // Opening sequence for a new story slot. Replace the body of Play when the
@@ -68,36 +69,37 @@ sealed class StoryGame {
         if(k==Keys.Enter||k==Keys.E||k==Keys.Space){Save();return;}
         if(k==Keys.Escape||k==Keys.Back||k==Keys.F10){Save();ReturnToTitle=true;}
     }
-    public void Draw(Pixels p,TitleArt scene,TitleArt fire,double time){
-        p.Blit(scene,0,0);
-        int frame=((int)(time*8))%4;
-        p.Blit(fire.Pixels,fire.W,fire.H,42,146,frame*12,0,12,14);
-        PixelFont.DrawShadow(p,Title.Name.ToUpperInvariant(),160,18,unchecked((int)0xFFE8D8B0),2,1);
-        if(Cutscene){
-            float t=(float)Math.Min(1,cutTime/0.6);
-            int fade=(int)((1-t)*180);
-            if(cutTime>2.1)fade=(int)((cutTime-2.1)/0.5*180);
-            if(fade>0){
-                int a=Math.Min(255,fade);
-                for(int i=0;i<p.Data.Length;i++){
-                    int q=p.Data[i];
-                    p.Data[i]=unchecked((int)0xFF000000)|((((q&0xff00ff)*(255-a))/255)&0xff00ff)|
-                        (((((q&0xff00)*(255-a))/255)&0xff00));
+    public void Draw(Graphics g,TitleScene scene,double time,int winW,int winH){
+        scene.SetQuiet(0,0,-1,-1);
+        scene.Present(g,winW,winH);
+        g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAlias;
+        float scale=Math.Max(0.7f,Math.Min(winW/1280f,winH/720f));
+        float left=Math.Max(28,winW*0.07f);
+        float top=Math.Max(36,winH*0.16f);
+        Color cream=Color.FromArgb(232,228,220);
+        Color dim=Color.FromArgb(150,148,142);
+        using(var title=TitleType.Title(42*scale))
+        using(var body=TitleType.Body(22*scale))
+        using(var small=TitleType.Body(16*scale)){
+            TitleType.Draw(g,Title.Name,title,cream,left,top);
+            if(Cutscene){
+                // Silent plug-in point. No invented story text.
+                int fade=0;
+                if(cutTime<0.6)fade=(int)((1-cutTime/0.6)*180);
+                else if(cutTime>2.1)fade=(int)((cutTime-2.1)/0.5*180);
+                if(fade>0){
+                    using(var veil=new SolidBrush(Color.FromArgb(Math.Min(255,fade),0,0,0)))
+                        g.FillRectangle(veil,0,0,winW,winH);
                 }
+                return;
             }
-            // Keep the plug-in point silent: no invented story text.
-            PixelFont.DrawShadow(p,"ENTER",160,160,unchecked((int)0xFFC8C0A8),1,1);
-            return;
+            float y=top+64*scale;
+            TitleType.Draw(g,"Slot "+(Slot+1),body,cream,left,y);
+            TitleType.Draw(g,"Story game",body,cream,left,y+34*scale);
+            TitleType.Draw(g,"No story written yet",small,dim,left,y+72*scale);
+            TitleType.Draw(g,"Time  "+(PlaySeconds/60)+"m "+(PlaySeconds%60).ToString("D2")+"s",small,dim,left,y+98*scale);
+            TitleType.Draw(g,"Steps  "+Progress,small,dim,left,y+122*scale);
+            if(noteTime>0)TitleType.Draw(g,note,small,cream,left,y+160*scale);
         }
-        p.Fill(70,48,180,96,unchecked((int)0xFF121414));
-        p.Fill(70,48,180,1,unchecked((int)0xFFC4A45C));
-        p.Fill(70,143,180,1,unchecked((int)0xFFC4A45C));
-        PixelFont.DrawShadow(p,"SLOT "+(Slot+1),160,60,unchecked((int)0xFFE8D8B0),1,1);
-        PixelFont.DrawShadow(p,"STORY GAME",160,74,unchecked((int)0xFFE8D8B0),1,1);
-        PixelFont.DrawShadow(p,"NO STORY WRITTEN YET",160,90,unchecked((int)0xFFC8C0A8),1,1);
-        PixelFont.DrawShadow(p,"TIME  "+(PlaySeconds/60)+"M "+(PlaySeconds%60).ToString("D2")+"S",160,104,unchecked((int)0xFFC8C0A8),1,1);
-        PixelFont.DrawShadow(p,"STEPS  "+Progress,160,116,unchecked((int)0xFFC8C0A8),1,1);
-        PixelFont.DrawShadow(p,"ENTER SAVE    ESC TITLE",160,132,unchecked((int)0xFFE8D8B0),1,1);
-        if(noteTime>0)PixelFont.DrawShadow(p,note,160,160,unchecked((int)0xFFE8D8B0),1,1);
     }
 }

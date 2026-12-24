@@ -15,7 +15,6 @@ sealed partial class Game : Form {
     World world;
     TitleMenu menu;
     StoryGame story;
-    Pixels pixels;
     readonly PadReader devices=new PadReader();
     readonly Controller controls=new Controller();
     Canvas screen;
@@ -26,10 +25,7 @@ sealed partial class Game : Form {
     public Game():this(null){}
     public Game(World w){
         world=w;
-        if(w==null){
-            menu=new TitleMenu();
-            pixels=new Pixels(Pixels.ViewW,Pixels.ViewH);
-        }
+        if(w==null)menu=new TitleMenu();
         Text=Title.Name;
         try{Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch(Exception){}
         AutoScaleMode=AutoScaleMode.None;
@@ -85,7 +81,7 @@ sealed partial class Game : Form {
         Disposed+=(s3,e)=>{
             devices.Dispose();
             if(screen!=null)screen.Dispose();
-            if(pixels!=null)pixels.Dispose();
+            if(menu!=null)menu.DisposeScene();
         };
         if(Options.Fullscreen)ApplyFullscreen(true);
     }
@@ -110,17 +106,14 @@ sealed partial class Game : Form {
     }
     float BoardScale {get{return Math.Min(ClientSize.Width/320f,ClientSize.Height/180f);}}
     void PixelMouse(MouseEventArgs e,bool click,bool move){
-        if(menu==null||pixels==null)return;
-        int scale=Pixels.ScaleFor(ClientSize.Width,ClientSize.Height);
-        int ox=(ClientSize.Width-Pixels.ViewW*scale)/2,oy=(ClientSize.Height-Pixels.ViewH*scale)/2;
-        int x=(e.X-ox)/Math.Max(1,scale),y=(e.Y-oy)/Math.Max(1,scale);
+        if(menu==null)return;
         if(story!=null){
             if(click&&e.Button==MouseButtons.Left)story.Key(Keys.Enter);
             if(click&&e.Button==MouseButtons.Right)story.Key(Keys.Escape);
             return;
         }
         if(click&&e.Button==MouseButtons.Right){menu.Back();return;}
-        menu.Mouse(x,y,click&&e.Button==MouseButtons.Left,move);
+        menu.Mouse(e.X,e.Y,click&&e.Button==MouseButtons.Left,move);
     }
     void BoardMouse(MouseEventArgs e,bool click){
         if(world==null){PixelMouse(e,click,!click);return;}
@@ -143,10 +136,8 @@ sealed partial class Game : Form {
         int w=ClientSize.Width,h=ClientSize.Height;
         if(w==0||h==0)return;
         if(world==null){
-            if(pixels==null)return;
-            if(story!=null)story.Draw(pixels,menu.Scene,menu.Fire,story.Clock);
-            else if(menu!=null)menu.Draw(pixels);
-            pixels.Present(e.Graphics,w,h);
+            if(story!=null)story.Draw(e.Graphics,menu.Scene,story.Clock,w,h);
+            else if(menu!=null)menu.Draw(e.Graphics,w,h);
             return;
         }
         zoom=Math.Max(1,(int)Math.Round(Math.Min(w/320.0,h/180.0)*world.Zoom/100.0));
@@ -195,7 +186,6 @@ sealed partial class Game : Form {
         world.SaveJournal("explored.dat");
         world=null;
         if(menu==null)menu=new TitleMenu();
-        if(pixels==null)pixels=new Pixels(Pixels.ViewW,Pixels.ViewH);
         menu.Reset();
         Text=Title.Name;
     }
